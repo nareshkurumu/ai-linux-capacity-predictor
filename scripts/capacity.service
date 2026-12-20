@@ -1,0 +1,25 @@
+[Unit]
+Description=Local filesystem capacity predictor
+After=local-fs.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/capacity
+StateDirectory=capacity
+Environment=CAPACITY_DB=/var/lib/capacity/history.sqlite
+Environment='CAPACITY_PATHS={"root":"/","var":"/var"}'
+Environment=HOME=/var/lib/capacity
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/capacity/.venv/bin/python run.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

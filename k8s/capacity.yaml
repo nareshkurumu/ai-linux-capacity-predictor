@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: capacity-history
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: capacity
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: capacity}
+  template:
+    metadata:
+      labels: {app: capacity}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: capacity
+          image: nareshkurumu/ai-linux-capacity-predictor:1.0.0
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - {name: ui, containerPort: 8501}
+            - {name: metrics, containerPort: 9108}
+          env:
+            - name: CAPACITY_PATHS
+              value: '{"history-volume":"/data"}'
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          volumeMounts:
+            - {name: history, mountPath: /data}
+            - {name: temp, mountPath: /tmp}
+          readinessProbe:
+            exec:
+              command: [python, health.py]
+            timeoutSeconds: 12
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: ui}
+            initialDelaySeconds: 45
+            periodSeconds: 30
+      volumes:
+        - name: history
+          persistentVolumeClaim: {claimName: capacity-history}
+        - name: temp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: capacity
+spec:
+  type: ClusterIP
+  selector: {app: capacity}
+  ports:
+    - {name: ui, port: 8501, targetPort: ui}
+    - {name: metrics, port: 9108, targetPort: metrics}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: capacity-no-egress
+spec:
+  podSelector:
+    matchLabels: {app: capacity}
+  policyTypes: [Egress]
+  egress: []

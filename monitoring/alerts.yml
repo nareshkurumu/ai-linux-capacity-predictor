@@ -1,0 +1,21 @@
+groups:
+  - name: storage
+    rules:
+      - alert: DiskCapacityForecast48h
+        expr: disk_capacity_hours_to_full{job="capacity"} <= 48
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.instance }} / {{ $labels.volume }} could fill within 48 hours'
+      - alert: DiskCapacityLow
+        expr: disk_capacity_available_bytes{job="capacity"} / disk_capacity_total_bytes{job="capacity"} < 0.10
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Less than 10% available on {{ $labels.volume }}'
+      - alert: CapacityCollectionFailed
+        expr: up{job="capacity"} == 0 or disk_capacity_collection_success{job="capacity"} == 0 or (time() - disk_capacity_last_sample_seconds{job="capacity"}) > 1200
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Check the capacity collector at {{ $labels.instance }}'
